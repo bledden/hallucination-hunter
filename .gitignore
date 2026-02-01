@@ -1,0 +1,34 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Data
+data/demo_results.json
+
+# Internal planning docs
+PLAN.md
+HACKATHON_CONTEXT.md
+
+# Redis / API keys
+*.pem
+*.key
+credentials.json

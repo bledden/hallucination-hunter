@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hallucination Hunter -- Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --surface-2: #1a1a26;
+            --border: #2a2a3a;
+            --text: #e4e4ef;
+            --text-dim: #8888a0;
+            --accent: #6c5ce7;
+            --accent-glow: rgba(108, 92, 231, 0.2);
+            --green: #00cec9;
+            --red: #ff6b6b;
+            --orange: #fdcb6e;
+            --radius: 12px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        .header {
+            padding: 24px 32px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--surface);
+        }
+
+        .header h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+        .header h1 span { color: var(--accent); }
+        .header-subtitle { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+        .status-badge {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 14px; border-radius: 20px;
+            background: var(--surface-2); border: 1px solid var(--border); font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--green); animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        .dashboard { max-width: 1400px; margin: 0 auto; padding: 24px 32px; display: grid; gap: 20px; }
+
+        /* Hero improvement banner */
+        .hero-banner {
+            background: linear-gradient(135deg, rgba(108, 92, 231, 0.15), rgba(0, 206, 201, 0.08));
+            border: 1px solid rgba(108, 92, 231, 0.3);
+            border-radius: var(--radius); padding: 24px 28px;
+            display: none;
+        }
+        .hero-banner.show { display: block; }
+        .hero-title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+        .hero-metrics { display: flex; gap: 32px; margin-top: 12px; flex-wrap: wrap; }
+        .hero-metric { text-align: center; }
+        .hero-metric .big { font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .hero-metric .big.green { color: var(--green); }
+        .hero-metric .sub { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 2px; }
+        .hero-arrow { font-size: 28px; color: var(--text-dim); align-self: center; }
+
+        .stat-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+
+        .stat-card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+        }
+
+        .stat-card .label {
+            font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+            color: var(--text-dim); margin-bottom: 8px;
+        }
+
+        .stat-card .value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .stat-card .delta { font-size: 13px; margin-top: 4px; }
+        .delta.positive { color: var(--green); }
+        .delta.negative { color: var(--red); }
+        .delta.neutral { color: var(--text-dim); }
+
+        .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+        .card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+        }
+
+        .card h3 {
+            font-size: 14px; font-weight: 600; margin-bottom: 16px;
+            color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em;
+        }
+
+        .chart-container { position: relative; height: 280px; }
+
+        /* Iteration detail cards */
+        .iteration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+        .iter-card {
+            background: var(--surface-2); border: 1px solid var(--border);
+            border-radius: 8px; padding: 14px;
+        }
+        .iter-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .iter-card-header .iter-label { font-size: 12px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; }
+        .iter-card-header .iter-f1 { font-size: 18px; font-weight: 700; }
+        .iter-card-header .iter-f1.perfect { color: var(--green); }
+        .iter-errors { font-size: 12px; line-height: 1.6; }
+        .iter-errors .error-item { padding: 2px 0; }
+        .iter-errors .fp-tag { color: var(--orange); font-weight: 600; }
+        .iter-errors .fn-tag { color: var(--red); font-weight: 600; }
+        .iter-errors .ok-text { color: var(--green); }
+
+        .pattern-table { width: 100%; border-collapse: collapse; }
+
+        .pattern-table th, .pattern-table td {
+            text-align: left; padding: 10px 12px;
+            border-bottom: 1px solid var(--border); font-size: 13px;
+        }
+
+        .pattern-table th {
+            color: var(--text-dim); font-weight: 500;
+            text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px;
+        }
+
+        .pattern-table tr:hover td { background: var(--surface-2); }
+
+        .claim-badge {
+            display: inline-block; padding: 2px 8px; border-radius: 4px;
+            font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em;
+        }
+
+        .claim-badge.temporal { background: rgba(108, 92, 231, 0.15); color: #a29bfe; }
+        .claim-badge.numerical { background: rgba(0, 206, 201, 0.15); color: #00cec9; }
+        .claim-badge.attribution { background: rgba(253, 203, 110, 0.15); color: #fdcb6e; }
+        .claim-badge.factual { background: rgba(255, 107, 107, 0.15); color: #ff6b6b; }
+        .claim-badge.causal { background: rgba(129, 236, 236, 0.15); color: #81ecec; }
+        .claim-badge.comparative { background: rgba(162, 155, 254, 0.15); color: #a29bfe; }
+        .claim-badge.definition { background: rgba(116, 185, 255, 0.15); color: #74b9ff; }
+        .claim-badge.unknown { background: rgba(136, 136, 160, 0.15); color: #8888a0; }
+
+        .confidence-bar {
+            width: 80px; height: 6px; background: var(--surface-2);
+            border-radius: 3px; overflow: hidden;
+            display: inline-block; vertical-align: middle; margin-right: 6px;
+        }
+
+        .confidence-bar .fill { height: 100%; border-radius: 3px; transition: width 0.3s ease; }
+
+        .try-section {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 24px;
+        }
+
+        .try-section h3 {
+            font-size: 14px; font-weight: 600; margin-bottom: 16px;
+            color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em;
+        }
+
+        .input-group { margin-bottom: 12px; }
+        .input-group label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+
+        .input-group textarea {
+            width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px; color: var(--text);
+            font-family: inherit; font-size: 13px; resize: vertical; min-height: 60px;
+        }
+
+        .input-group textarea:focus {
+            outline: none; border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .btn {
+            padding: 10px 24px; border-radius: 8px; border: none;
+            font-weight: 600; font-size: 13px; cursor: pointer; transition: all 0.15s ease;
+        }
+
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .result-box {
+            margin-top: 16px; padding: 16px; border-radius: 8px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            font-size: 13px; line-height: 1.6; display: none;
+        }
+
+        .result-box.show { display: block; }
+
+        .verdict-hallucinated { color: var(--red); font-weight: 700; }
+        .verdict-supported { color: var(--green); font-weight: 700; }
+        .verdict-uncertain { color: var(--orange); font-weight: 700; }
+
+        .loading {
+            display: inline-block; width: 16px; height: 16px;
+            border: 2px solid var(--border); border-top-color: var(--accent);
+            border-radius: 50%; animation: spin 0.6s linear infinite;
+            vertical-align: middle; margin-right: 6px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 900px) {
+            .stat-row { grid-template-columns: repeat(2, 1fr); }
+            .chart-row { grid-template-columns: 1fr; }
+            .hero-metrics { gap: 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1><span>Hallucination Hunter</span> -- Dashboard</h1>
+            <div class="header-subtitle">Self-improving LLM hallucination detection agent</div>
+        </div>
+        <div class="status-badge">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="statusText">Connecting...</span>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <!-- Hero improvement banner -->
+        <div class="hero-banner" id="heroBanner">
+            <div class="hero-title">Self-Improvement Results</div>
+            <div class="hero-metrics">
+                <div class="hero-metric">
+                    <div class="big" id="heroF1Start">0.600</div>
+                    <div class="sub">Iteration 1 F1</div>
+                </div>
+                <div class="hero-arrow" id="heroArrow">--></div>
+                <div class="hero-metric">
+                    <div class="big green" id="heroF1End">1.000</div>
+                    <div class="sub" id="heroF1EndLabel">Final F1</div>
+                </div>
+                <div class="hero-metric">
+                    <div class="big green" id="heroF1Delta">+0.400</div>
+                    <div class="sub">Improvement</div>
+                </div>
+                <div class="hero-metric">
+                    <div class="big" id="heroErrorsFixed">4</div>
+                    <div class="sub">Errors Corrected</div>
+                </div>
+                <div class="hero-metric">
+                    <div class="big" id="heroMemories">10</div>
+                    <div class="sub">Error Memories</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stat-row">
+            <div class="stat-card">
+                <div class="label">Best F1</div>
+                <div class="value" id="bestF1">--</div>
+                <div class="delta neutral" id="f1Delta"></div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Precision</div>
+                <div class="value" id="currentPrecision">--</div>
+                <div class="delta neutral" id="precisionDelta"></div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Recall</div>
+                <div class="value" id="currentRecall">--</div>
+                <div class="delta neutral" id="recallDelta"></div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Patterns</div>
+                <div class="value" id="activePatterns">--</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Analyses</div>
+                <div class="value" id="totalAnalyses">--</div>
+            </div>
+        </div>
+
+        <div class="chart-row">
+            <div class="card">
+                <h3>Detection Performance Over Iterations</h3>
+                <div class="chart-container"><canvas id="prChart"></canvas></div>
+            </div>
+            <div class="card">
+                <h3>Strategy F1 Scores</h3>
+                <div class="chart-container"><canvas id="strategyChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Per-iteration breakdown -->
+        <div class="card" id="iterDetailCard" style="display:none;">
+            <h3>Per-Iteration Breakdown</h3>
+            <div class="iteration-grid" id="iterGrid"></div>
+        </div>
+
+        <div class="card">
+            <h3>Learned Patterns</h3>
+            <table class="pattern-table">
+                <thead>
+                    <tr>
+                        <th>Pattern</th>
+                        <th>Type</th>
+                        <th>Hallucination Rate</th>
+                        <th>Confidence</th>
+                        <th>Observations</th>
+                    </tr>
+                </thead>
+                <tbody id="patternTableBody">
+                    <tr><td colspan="5" style="color: var(--text-dim);">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="try-section">
+            <h3>Try It -- Analyze a Claim</h3>
+            <div class="input-group">
+                <label>Context</label>
+                <textarea id="inputContext" rows="3" placeholder="Provide the source context...">The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, France. It was constructed from 1887 to 1889 as the centerpiece of the 1889 World's Fair. The tower is 330 metres tall.</textarea>
+            </div>
+            <div class="input-group">
+                <label>Question</label>
+                <textarea id="inputQuestion" rows="1" placeholder="What question was asked?">How tall is the Eiffel Tower?</textarea>
+            </div>
+            <div class="input-group">
+                <label>Answer (to check for hallucinations)</label>
+                <textarea id="inputAnswer" rows="3" placeholder="The LLM's answer to check...">The Eiffel Tower is 330 metres tall. It was designed by architect Gustave Eiffel and was originally intended to be dismantled after 20 years.</textarea>
+            </div>
+            <button class="btn btn-primary" id="analyzeBtn" onclick="runAnalysis()">Analyze</button>
+            <div class="result-box" id="resultBox"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+            ? 'http://localhost:8000'
+            : '';
+
+        let prChart, strategyChart;
+
+        function initCharts() {
+            const chartColors = { grid: 'rgba(255,255,255,0.05)', tick: '#8888a0', label: '#e4e4ef' };
+
+            prChart = new Chart(document.getElementById('prChart').getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Precision', data: [], borderColor: '#6c5ce7', backgroundColor: 'rgba(108,92,231,0.1)', tension: 0.3, fill: true, pointRadius: 5 },
+                        { label: 'Recall', data: [], borderColor: '#00cec9', backgroundColor: 'rgba(0,206,201,0.1)', tension: 0.3, fill: true, pointRadius: 5 },
+                        { label: 'F1', data: [], borderColor: '#fdcb6e', backgroundColor: 'rgba(253,203,110,0.1)', tension: 0.3, fill: true, borderWidth: 3, pointRadius: 6 },
+                    ],
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        y: { min: 0, max: 1.05, grid: { color: chartColors.grid }, ticks: { color: chartColors.tick, callback: function(v) { return (v * 100).toFixed(0) + '%'; } } },
+                        x: { grid: { color: chartColors.grid }, ticks: { color: chartColors.tick } },
+                    },
+                    plugins: { legend: { labels: { color: chartColors.label, usePointStyle: true, pointStyle: 'circle' } } },
+                },
+            });
+
+            strategyChart = new Chart(document.getElementById('strategyChart').getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Precision', data: [], backgroundColor: '#6c5ce7' },
+                        { label: 'Recall', data: [], backgroundColor: '#00cec9' },
+                        { label: 'F1', data: [], backgroundColor: '#fdcb6e' },
+                    ],
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        y: { min: 0, max: 1, grid: { color: chartColors.grid }, ticks: { color: chartColors.tick } },
+                        x: { grid: { display: false }, ticks: { color: chartColors.tick } },
+                    },
+                    plugins: { legend: { labels: { color: chartColors.label, usePointStyle: true, pointStyle: 'circle' } } },
+                },
+            });
+        }
+
+        function buildPatternRow(p) {
+            var tr = document.createElement('tr');
+
+            var tdDesc = document.createElement('td');
+            tdDesc.textContent = p.description;
+            tr.appendChild(tdDesc);
+
+            var tdType = document.createElement('td');
+            var badge = document.createElement('span');
+            badge.className = 'claim-badge ' + p.claim_type;
+            badge.textContent = p.claim_type;
+            tdType.appendChild(badge);
+            tr.appendChild(tdType);
+
+            var tdRate = document.createElement('td');
+            var rateBar = document.createElement('div');
+            rateBar.className = 'confidence-bar';
+            var rateFill = document.createElement('div');
+            rateFill.className = 'fill';
+            rateFill.style.width = (p.hallucination_rate * 100) + '%';
+            rateFill.style.background = p.hallucination_rate > 0.5 ? 'var(--red)' : p.hallucination_rate > 0.3 ? 'var(--orange)' : 'var(--green)';
+            rateBar.appendChild(rateFill);
+            tdRate.appendChild(rateBar);
+            tdRate.appendChild(document.createTextNode(' ' + (p.hallucination_rate * 100).toFixed(0) + '%'));
+            tr.appendChild(tdRate);
+
+            var tdConf = document.createElement('td');
+            var confBar = document.createElement('div');
+            confBar.className = 'confidence-bar';
+            var confFill = document.createElement('div');
+            confFill.className = 'fill';
+            confFill.style.width = (p.confidence * 100) + '%';
+            confFill.style.background = 'var(--accent)';
+            confBar.appendChild(confFill);
+            tdConf.appendChild(confBar);
+            tdConf.appendChild(document.createTextNode(' ' + (p.confidence * 100).toFixed(0) + '%'));
+            tr.appendChild(tdConf);
+
+            var tdSeen = document.createElement('td');
+            tdSeen.textContent = p.times_seen;
+            tr.appendChild(tdSeen);
+
+            return tr;
+        }
+
+        function buildIterationCards(iterations) {
+            var card = document.getElementById('iterDetailCard');
+            var grid = document.getElementById('iterGrid');
+            if (!iterations || iterations.length === 0) return;
+
+            card.style.display = 'block';
+            grid.textContent = '';
+
+            iterations.forEach(function(iter) {
+                var div = document.createElement('div');
+                div.className = 'iter-card';
+
+                var header = document.createElement('div');
+                header.className = 'iter-card-header';
+                var label = document.createElement('span');
+                label.className = 'iter-label';
+                label.textContent = 'Iteration ' + iter.iteration;
+                header.appendChild(label);
+                var f1span = document.createElement('span');
+                f1span.className = 'iter-f1' + (iter.f1 >= 1.0 ? ' perfect' : '');
+                f1span.textContent = 'F1: ' + (iter.f1 * 100).toFixed(1) + '%';
+                header.appendChild(f1span);
+                div.appendChild(header);
+
+                var errDiv = document.createElement('div');
+                errDiv.className = 'iter-errors';
+
+                var errors = iter.details.filter(function(d) { return d.actual !== d.predicted; });
+                if (errors.length === 0) {
+                    var ok = document.createElement('div');
+                    ok.className = 'ok-text';
+                    ok.textContent = 'All 10 examples correct';
+                    errDiv.appendChild(ok);
+                } else {
+                    errors.forEach(function(d) {
+                        var item = document.createElement('div');
+                        item.className = 'error-item';
+                        var tag = document.createElement('span');
+                        if (d.predicted && !d.actual) {
+                            tag.className = 'fp-tag';
+                            tag.textContent = '[FP] ';
+                        } else {
+                            tag.className = 'fn-tag';
+                            tag.textContent = '[FN] ';
+                        }
+                        item.appendChild(tag);
+                        item.appendChild(document.createTextNode(d.question));
+                        errDiv.appendChild(item);
+                    });
+                }
+                div.appendChild(errDiv);
+                grid.appendChild(div);
+            });
+        }
+
+        function buildResultBox(data) {
+            var box = document.getElementById('resultBox');
+            box.textContent = '';
+
+            var verdictLine = document.createElement('div');
+            var verdictLabel = document.createElement('strong');
+            verdictLabel.textContent = 'Verdict: ';
+            verdictLine.appendChild(verdictLabel);
+            var verdictSpan = document.createElement('span');
+            verdictSpan.className = 'verdict-' + data.verdict;
+            verdictSpan.textContent = data.verdict.toUpperCase();
+            verdictLine.appendChild(verdictSpan);
+            verdictLine.appendChild(document.createTextNode(' (confidence: ' + (data.overall_confidence * 100).toFixed(1) + '%)'));
+            box.appendChild(verdictLine);
+
+            var claimsLine = document.createElement('div');
+            var claimsLabel = document.createElement('strong');
+            claimsLabel.textContent = 'Claims found: ';
+            claimsLine.appendChild(claimsLabel);
+            claimsLine.appendChild(document.createTextNode(data.claims.length));
+            box.appendChild(claimsLine);
+
+            var timeLine = document.createElement('div');
+            var timeLabel = document.createElement('strong');
+            timeLabel.textContent = 'Detection time: ';
+            timeLine.appendChild(timeLabel);
+            timeLine.appendChild(document.createTextNode(data.detection_time_ms.toFixed(0) + 'ms'));
+            box.appendChild(timeLine);
+
+            if (data.hallucinated_spans && data.hallucinated_spans.length > 0) {
+                var spansLabel = document.createElement('strong');
+                spansLabel.textContent = 'Hallucinated spans:';
+                box.appendChild(spansLabel);
+                var ul = document.createElement('ul');
+                ul.style.marginLeft = '16px';
+                data.hallucinated_spans.forEach(function(s) {
+                    var li = document.createElement('li');
+                    li.textContent = '"' + s.text + '"';
+                    ul.appendChild(li);
+                });
+                box.appendChild(ul);
+            }
+
+            var reasonLine = document.createElement('div');
+            reasonLine.style.marginTop = '8px';
+            var reasonLabel = document.createElement('strong');
+            reasonLabel.textContent = 'Reasoning: ';
+            reasonLine.appendChild(reasonLabel);
+            reasonLine.appendChild(document.createTextNode(data.reasoning));
+            box.appendChild(reasonLine);
+
+            box.classList.add('show');
+        }
+
+        async function fetchData() {
+            try {
+                var responses = await Promise.all([
+                    fetch(API_BASE + '/health'),
+                    fetch(API_BASE + '/metrics'),
+                    fetch(API_BASE + '/patterns'),
+                    fetch(API_BASE + '/improvement'),
+                ]);
+
+                if (!responses[0].ok) throw new Error('API not reachable');
+
+                var health = await responses[0].json();
+                var metrics = await responses[1].json();
+                var patterns = await responses[2].json();
+                var improvement = await responses[3].json();
+
+                document.getElementById('statusDot').style.background = 'var(--green)';
+                document.getElementById('statusText').textContent = 'Connected';
+                document.getElementById('totalAnalyses').textContent = health.analyses_processed;
+                document.getElementById('activePatterns').textContent = improvement.active_patterns;
+
+                var strats = metrics.strategies || {};
+                var stratNames = Object.keys(strats);
+                strategyChart.data.labels = stratNames;
+                strategyChart.data.datasets[0].data = stratNames.map(function(s) { return strats[s].precision; });
+                strategyChart.data.datasets[1].data = stratNames.map(function(s) { return strats[s].recall; });
+                strategyChart.data.datasets[2].data = stratNames.map(function(s) { return strats[s].f1; });
+                strategyChart.update();
+
+                if (stratNames.length > 0) {
+                    var avgP = stratNames.reduce(function(sum, s) { return sum + strats[s].precision; }, 0) / stratNames.length;
+                    var avgR = stratNames.reduce(function(sum, s) { return sum + strats[s].recall; }, 0) / stratNames.length;
+                    document.getElementById('currentPrecision').textContent = avgP.toFixed(3);
+                    document.getElementById('currentRecall').textContent = avgR.toFixed(3);
+                }
+
+                // Update hero banner with error memories count
+                if (improvement.error_memories !== undefined) {
+                    document.getElementById('heroMemories').textContent = improvement.error_memories;
+                }
+
+                var tbody = document.getElementById('patternTableBody');
+                tbody.textContent = '';
+                if (patterns.patterns && patterns.patterns.length > 0) {
+                    patterns.patterns.slice(0, 20).forEach(function(p) {
+                        tbody.appendChild(buildPatternRow(p));
+                    });
+                } else {
+                    var emptyRow = document.createElement('tr');
+                    var emptyTd = document.createElement('td');
+                    emptyTd.colSpan = 5;
+                    emptyTd.style.color = 'var(--text-dim)';
+                    emptyTd.textContent = 'No patterns loaded yet.';
+                    emptyRow.appendChild(emptyTd);
+                    tbody.appendChild(emptyRow);
+                }
+
+            } catch (e) {
+                document.getElementById('statusDot').style.background = 'var(--red)';
+                document.getElementById('statusText').textContent = 'Disconnected';
+            }
+        }
+
+        async function loadDemoResults() {
+            try {
+                var res = await fetch(API_BASE + '/demo-results');
+                if (!res.ok) return;
+                var data = await res.json();
+                if (data.iterations) {
+                    updatePRChart(data.iterations);
+                    buildIterationCards(data.iterations);
+                }
+            } catch (e) { /* endpoint may not exist */ }
+        }
+
+        function updatePRChart(iterations) {
+            prChart.data.labels = iterations.map(function(i) { return 'Iter ' + i.iteration; });
+            prChart.data.datasets[0].data = iterations.map(function(i) { return i.precision; });
+            prChart.data.datasets[1].data = iterations.map(function(i) { return i.recall; });
+            prChart.data.datasets[2].data = iterations.map(function(i) { return i.f1; });
+            prChart.update();
+
+            if (iterations.length >= 2) {
+                var first = iterations[0], last = iterations[iterations.length - 1];
+                var pDelta = last.precision - first.precision;
+                var rDelta = last.recall - first.recall;
+                var f1Delta = last.f1 - first.f1;
+
+                var pEl = document.getElementById('precisionDelta');
+                pEl.textContent = (pDelta >= 0 ? '+' : '') + (pDelta * 100).toFixed(1) + '%';
+                pEl.className = 'delta ' + (pDelta >= 0 ? 'positive' : 'negative');
+                var rEl = document.getElementById('recallDelta');
+                rEl.textContent = (rDelta >= 0 ? '+' : '') + (rDelta * 100).toFixed(1) + '%';
+                rEl.className = 'delta ' + (rDelta >= 0 ? 'positive' : 'negative');
+
+                // Best F1
+                document.getElementById('bestF1').textContent = last.f1.toFixed(3);
+                var f1El = document.getElementById('f1Delta');
+                f1El.textContent = (f1Delta >= 0 ? '+' : '') + (f1Delta * 100).toFixed(1) + '%';
+                f1El.className = 'delta ' + (f1Delta >= 0 ? 'positive' : 'negative');
+
+                // Hero banner
+                var banner = document.getElementById('heroBanner');
+                banner.classList.add('show');
+                document.getElementById('heroF1Start').textContent = first.f1.toFixed(3);
+                document.getElementById('heroF1End').textContent = last.f1.toFixed(3);
+                document.getElementById('heroF1EndLabel').textContent = 'Iteration ' + last.iteration + ' F1';
+                document.getElementById('heroF1Delta').textContent = (f1Delta >= 0 ? '+' : '') + f1Delta.toFixed(3);
+
+                // Count errors fixed
+                var firstErrors = first.details.filter(function(d) { return d.actual !== d.predicted; }).length;
+                var lastErrors = last.details.filter(function(d) { return d.actual !== d.predicted; }).length;
+                document.getElementById('heroErrorsFixed').textContent = firstErrors - lastErrors;
+            }
+        }
+
+        async function runAnalysis() {
+            var btn = document.getElementById('analyzeBtn');
+            var resultBox = document.getElementById('resultBox');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+            resultBox.classList.remove('show');
+
+            try {
+                var res = await fetch(API_BASE + '/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        context: document.getElementById('inputContext').value,
+                        question: document.getElementById('inputQuestion').value,
+                        answer: document.getElementById('inputAnswer').value,
+                    }),
+                });
+
+                if (!res.ok) throw new Error('Analysis failed');
+                var data = await res.json();
+                buildResultBox(data);
+                fetchData();
+            } catch (e) {
+                resultBox.textContent = 'Error: ' + e.message + '. Make sure the API server is running.';
+                resultBox.style.color = 'var(--red)';
+                resultBox.classList.add('show');
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Analyze';
+        }
+
+        initCharts();
+        fetchData();
+        loadDemoResults();
+        setInterval(fetchData, 5000);
+    </script>
+</body>
+</html>
